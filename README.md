@@ -21,9 +21,17 @@ also be run directly from a clone.
 | --- | --- | --- |
 | Packages | `Brewfile` (installs Homebrew if missing) | `pacman.txt`, and `aur.txt` with `yay` (installs `yay` if missing) |
 
-On Arch this runs `pacman -Syu`, which upgrades the whole system. Existing
+On plain Arch this runs `pacman -Syu`, which upgrades the whole system. Existing
 files that would be replaced by a symlink are moved to `~/.dotfiles-backup/`.
 node, python and `agent-desktop` come from `mise/config.toml`.
+
+On [Omarchy](https://omarchy.org):
+
+- Packages are installed without upgrading the system. If one fails to
+  download, run `omarchy update` first.
+- Omarchy's Ghostty config stays; only the cursor shader is added to it.
+- `~/.bashrc` still loads Omarchy's shell defaults.
+- The Neovim config here replaces Omarchy's.
 
 To make fish the default shell (asks for your password):
 

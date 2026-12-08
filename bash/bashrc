@@ -1,5 +1,18 @@
 . "$HOME/dotfiles/shell/env.sh"
 
+# Omarchy: its PATH entries (command wrappers) go in front of ours
+omarchy=/usr/share/omarchy/default/bash
+if [ -r "$omarchy/env-bootstrap" ]; then
+  . "$omarchy/env-bootstrap"
+fi
+
 case $- in
-  *i*) eval "$(mise activate bash)" ;;
+  *i*)
+    if [ -r "$omarchy/rc" ]; then
+      . "$omarchy/rc" # prompt, aliases and mise activation
+    else
+      eval "$(mise activate bash)"
+    fi
+    ;;
 esac
+unset omarchy

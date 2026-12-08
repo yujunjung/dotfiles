@@ -1,0 +1,14 @@
+{{ if stat "/usr/share/omarchy" -}}
+#!/usr/bin/env bash
+# Adds the cursor shader to Omarchy's Ghostty config. Re-runs when that file
+# changes, e.g. after 'omarchy-refresh-config'.
+{{ $config := joinPath .chezmoi.homeDir ".config/ghostty/config" -}}
+# config: {{ if stat $config }}{{ include $config | sha256sum }}{{ end }}
+set -euo pipefail
+
+config="$HOME/.config/ghostty/config"
+line='config-file = ?"~/dotfiles/ghostty/shader.conf"'
+
+[ -f "$config" ] || exit 0
+grep -qxF "$line" "$config" || printf '\n%s\n' "$line" >>"$config"
+{{ end -}}

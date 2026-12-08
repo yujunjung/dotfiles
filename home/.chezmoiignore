@@ -1,0 +1,4 @@
+{{ if stat "/usr/share/omarchy" }}
+# Omarchy keeps its own themed Ghostty config; a script adds the cursor shader
+.config/ghostty
+{{ end }}

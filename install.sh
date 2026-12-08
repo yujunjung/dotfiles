@@ -32,9 +32,13 @@ install_yay() {
 }
 
 install_arch() {
-  # Arch does not support partial upgrades, so this upgrades the whole system
+  # Arch does not support partial upgrades, so plain Arch upgrades the whole
+  # system. Omarchy upgrades through 'omarchy update', which takes a snapshot and
+  # runs migrations, so only install against its current package database there.
+  local sync=-Syu
+  if command -v omarchy-update >/dev/null 2>&1; then sync=-S; fi
   # shellcheck disable=SC2046
-  sudo pacman -Syu --needed $(packages "$DOTFILES_DIR/pacman.txt")
+  sudo pacman "$sync" --needed $(packages "$DOTFILES_DIR/pacman.txt")
 
   command -v yay >/dev/null 2>&1 || install_yay
   # shellcheck disable=SC2046

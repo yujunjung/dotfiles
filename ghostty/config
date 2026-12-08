@@ -10,6 +10,5 @@ font-thicken = true
 theme = Snazzy
 background = #121314
 
-custom-shader = shaders/cursor_warp.glsl
-custom-shader-animation = always
+config-file = shader.conf
 

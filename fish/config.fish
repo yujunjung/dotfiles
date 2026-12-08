@@ -14,6 +14,11 @@ else
     mise activate fish --shims | source
 end
 
+# Omarchy command wrappers (e.g. claude)
+if test -d $HOME/.local/state/omarchy/agent-accounts/bin
+    fish_add_path --global --path --move $HOME/.local/state/omarchy/agent-accounts/bin
+end
+
 if status is-interactive
     set -g fish_greeting ''
     set -g fish_key_bindings fish_vi_key_bindings

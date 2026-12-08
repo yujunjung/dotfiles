@@ -2,8 +2,8 @@
 
 - `bash/`, `zsh/`, `shell/` — bash and zsh startup files and their shared
   environment.
-- `claude/` — global [Claude Code](https://claude.com/claude-code) settings and
-  instructions. The rest of `~/.claude` (credentials, history, sessions,
+- `claude/` — global [Claude Code](https://claude.com/claude-code) settings,
+  instructions and status line. The rest of `~/.claude` (credentials, history, sessions,
   skills installed by other tools) stays out of the repo. Tools that add hooks
   may replace the `settings.json` symlink with a regular file; `chezmoi status`
   shows when that happens.

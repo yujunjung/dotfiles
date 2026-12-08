@@ -2,6 +2,15 @@
 # Global CLI tools come from Brewfile / pacman.txt; mise provides the language
 # runtimes, npm-only tools and per-project tool versions.
 
+[settings]
+# required for [skills]
+experimental = true
+
+[settings.skills]
+# link the skills below into ~/.claude/skills after 'mise install'
+auto_sync = true
+global_dirs = [".claude/skills"]
+
 [settings.npm]
 package_manager = "pnpm"
 
@@ -11,3 +20,6 @@ python = "latest"
 # let its postinstall link the native binary (pnpm blocks scripts by default)
 "npm:agent-desktop" = { version = "latest", allow_builds = ["agent-desktop"] }
 "github:agavra/tuicr" = "latest"
+
+[skills.tuicr]
+source = "github:agavra/tuicr"

@@ -19,7 +19,11 @@
 - `git/gitignore_global` — global gitignore.
 - `mise/config.toml` — global [mise](https://mise.jdx.dev) runtimes, settings
   and environment variables.
+- Agent skills are declared under `[skills]` in `mise/config.toml` (add one with
+  `mise skills add -g`); `mise install` links them into `~/.claude/skills`.
 - `tuicr/config.toml` — [tuicr](https://github.com/agavra/tuicr) code review TUI.
+- `bin/review-pane` — Claude Code `Stop` hook that keeps a tuicr pane open in Rex
+  while the repo has uncommitted or unpushed changes.
 - `bin/setup-fish` — makes fish the default login shell.
 - `nvim/` — Neovim config.
 - `home/` — chezmoi source (see `.chezmoiroot`): symlink definitions, the

@@ -5,3 +5,5 @@ wrap = true
 editor = "nvim"
 # mise manages the version
 no_update_check = true
+# pick up new changes in an open review
+diff_watch_interval_ms = 2000

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Claude Code Stop hook: keeps a tuicr pane beside the agent while the repo has
+# uncommitted or unpushed changes. Does nothing outside Rex.
+set -uo pipefail
+
+[ -n "${REX_BLOCK:-}" ] || exit 0
+command -v rex >/dev/null && command -v jq >/dev/null || exit 0
+tuicr=$(command -v tuicr || mise which tuicr 2>/dev/null) || exit 0
+
+# the hook input on stdin names the session's directory
+dir=
+[ -t 0 ] || dir=$(jq -r '.cwd // empty' 2>/dev/null)
+root=$(git -C "${dir:-$PWD}" rev-parse --show-toplevel 2>/dev/null) || exit 0
+prefix="Review ${root##*/}:"
+
+head=$(git -C "$root" rev-parse --short -q --verify HEAD)
+base=$(git -C "$root" rev-parse --short -q --verify '@{upstream}')
+range=
+if [ -n "$base" ] && [ "$(git -C "$root" rev-list --count "$base..$head")" -gt 0 ]; then
+  range="$base..$head"
+fi
+label=
+if [ -n "$range" ]; then
+  label="$prefix $range"
+elif [ -n "$(git -C "$root" status --porcelain)" ]; then
+  label="$prefix worktree"
+fi
+
+# review panes for this repo in the agent's tab
+panes=$(rex block ls --json | jq -r --arg me "$REX_BLOCK" --arg prefix "$prefix" '
+  (.blocks[] | select(.block_id == $me) | .window_id) as $window
+  | .blocks[]
+  | select(.window_id == $window and ((.label // "") | startswith($prefix)))
+  | "\(.block_id)\t\(.label)"') || exit 0
+
+# An open pane follows the working tree by itself (diff_watch_interval_ms) but
+# keeps its commit range, so replace it when the range changes.
+open=
+while IFS=$'\t' read -r block name; do
+  [ -n "$block" ] || continue
+  if [ "$name" = "$label" ] && [ -z "$open" ]; then
+    open=$block
+  else
+    rex block close "$block" >/dev/null
+  fi
+done <<<"$panes"
+
+[ -n "$label" ] && [ -z "$open" ] || exit 0
+
+args=(-w)
+[ -z "$range" ] || args=(-r "$range" -w)
+rex split -b "$REX_BLOCK" --split=right --ratio 60 --focus=false \
+  --label "$label" -c "$root" -- "$tuicr" "${args[@]}" >/dev/null

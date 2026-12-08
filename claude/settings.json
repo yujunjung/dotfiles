@@ -19,6 +19,17 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/dotfiles/bin/review-pane\" || true",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "skipDangerousModePermissionPrompt": true,

@@ -9,7 +9,6 @@ curl
 sed
 coreutils
 chezmoi
-mise
 
 # Shell & formatting
 fish

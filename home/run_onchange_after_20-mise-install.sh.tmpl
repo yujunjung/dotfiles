@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Installs mise tools whenever the tool list changes.
+# config: {{ include (joinPath .chezmoi.workingTree "mise/config.toml") | sha256sum }}
+set -euo pipefail
+
+mise install

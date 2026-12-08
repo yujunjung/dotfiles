@@ -1,0 +1,15 @@
+# Font Settings
+font-family = "Ioskeley Mono"
+# Hangul fallbacks: macOS, then Linux
+font-family = "Apple SD Gothic Neo"
+font-family = "Noto Sans Mono CJK KR"
+
+font-size = 13
+font-thicken = true
+
+theme = Snazzy
+background = #121314
+
+custom-shader = shaders/cursor_warp.glsl
+custom-shader-animation = always
+

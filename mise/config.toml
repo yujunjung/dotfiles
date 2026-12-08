@@ -1,0 +1,12 @@
+# Global mise config — symlinked to ~/.config/mise/config.toml by chezmoi.
+# Global CLI tools come from Brewfile / pacman.txt; mise provides the language
+# runtimes, npm-only tools and per-project tool versions.
+
+[settings.npm]
+package_manager = "pnpm"
+
+[tools]
+node = "latest"
+python = "latest"
+# let its postinstall link the native binary (pnpm blocks scripts by default)
+"npm:agent-desktop" = { version = "latest", allow_builds = ["agent-desktop"] }

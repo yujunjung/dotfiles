@@ -1,0 +1,2 @@
+# login zsh: /etc/zprofile (path_helper) reorders PATH after .zshenv
+. "$HOME/dotfiles/shell/env.sh"

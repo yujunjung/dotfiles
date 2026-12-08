@@ -1,0 +1,2 @@
+# every zsh
+. "$HOME/dotfiles/shell/env.sh"

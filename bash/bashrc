@@ -1,0 +1,5 @@
+. "$HOME/dotfiles/shell/env.sh"
+
+case $- in
+  *i*) eval "$(mise activate bash)" ;;
+esac

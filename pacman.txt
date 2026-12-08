@@ -1,0 +1,53 @@
+# Arch Linux packages, installed by install.sh. The macOS list is Brewfile.
+
+# Build tools (AUR packages, nvim plugins)
+base-devel
+unzip
+
+# Core utilities
+curl
+sed
+coreutils
+chezmoi
+mise
+
+# Shell & formatting
+fish
+fzf
+jq
+shellcheck
+shfmt
+procps-ng          # watch
+
+# Package managers (node and python come from mise)
+pnpm
+uv
+
+# Git
+git
+git-delta
+git-lfs
+github-cli
+
+# Files, search & system
+bat
+duf
+dust
+eza
+fd
+htop
+procs
+ripgrep
+tree
+zoxide
+bind
+
+# Editor & language tooling
+neovim
+stylua
+tree-sitter
+tree-sitter-cli
+
+# Terminal & fonts
+ghostty
+noto-fonts-cjk

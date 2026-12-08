@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Bootstraps fisher and installs every plugin listed in fish_plugins.
+# Re-runs when the fish binary appears or moves.
+# fish: {{ lookPath "fish" }}
+set -euo pipefail
+
+if ! command -v fish >/dev/null 2>&1; then
+  echo "fish not found; install it and then run 'chezmoi apply' again."
+  exit 0
+fi
+
+fish -c '
+  if not functions -q fisher
+    curl -sL https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source
+    fisher update
+  end
+'

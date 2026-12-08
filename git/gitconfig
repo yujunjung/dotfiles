@@ -1,0 +1,46 @@
+[include]
+	path = ~/.gitconfig_local
+
+[core]
+	editor       = nvim
+	autocrlf     = input
+	excludesfile = ~/.gitignore_global
+	pager        = delta
+
+[interactive]
+	diffFilter = delta --color-only
+
+[delta]
+	navigate      = true
+	line-numbers  = true
+
+[init]
+	defaultBranch = main
+
+[pull]
+	rebase = true
+
+[push]
+	autoSetupRemote = true
+
+[rebase]
+	autoStash = true
+
+[diff]
+	colorMoved = zebra
+
+[merge]
+	conflictstyle = zdiff3
+
+[fetch]
+	prune = true
+
+[alias]
+	co      = checkout
+	lg      = log --oneline --graph --decorate --all
+	st      = status -sb
+	undo    = reset --soft HEAD~1
+	aliases = config --get-regexp alias
+
+[color]
+	ui = auto

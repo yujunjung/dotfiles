@@ -1,3 +1,6 @@
 .DS_Store
 fish_variables
 fishd.tmp.*
+# private notes and settings
+*.local
+*.local.*

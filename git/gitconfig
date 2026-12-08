@@ -1,5 +1,4 @@
-[include]
-	path = ~/.gitconfig_local
+# Shared settings, linked to ~/.gitconfig.shared and included by ~/.gitconfig
 
 [core]
 	editor       = nvim

@@ -47,14 +47,15 @@ install_arch() {
 }
 
 # chezmoi replaces existing files and directories without asking, so move
-# anything that is about to become a symlink out of the way first
+# anything that differs from what it is about to write out of the way first
 backup_existing() {
   local backup target dest
   backup="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
-  chezmoi managed --include=symlinks --path-style=absolute |
+  chezmoi managed --include=files,symlinks --path-style=absolute |
     while IFS= read -r target; do
-      # skip links and files that do not exist
+      # skip links, files that do not exist and files that are up to date
       if [ -L "$target" ] || [ ! -e "$target" ]; then continue; fi
+      if chezmoi verify "$target" >/dev/null 2>&1; then continue; fi
       dest="$backup/${target#"$HOME"/}"
       mkdir -p "$(dirname "$dest")"
       mv "$target" "$dest"
@@ -76,6 +77,11 @@ case "$(uname -s)" in
     exit 1
     ;;
 esac
+
+# chezmoi takes the git identity from the logged-in GitHub account
+gh auth status --hostname github.com >/dev/null 2>&1 ||
+  gh auth login --hostname github.com --git-protocol https --web ||
+  echo "--- Not logged in to GitHub; chezmoi will ask for your git identity."
 
 chezmoi init --source "$DOTFILES_DIR"
 backup_existing

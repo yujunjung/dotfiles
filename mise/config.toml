@@ -10,3 +10,4 @@ node = "latest"
 python = "latest"
 # let its postinstall link the native binary (pnpm blocks scripts by default)
 "npm:agent-desktop" = { version = "latest", allow_builds = ["agent-desktop"] }
+"github:agavra/tuicr" = "latest"

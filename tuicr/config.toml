@@ -1,0 +1,7 @@
+# Code review TUI: https://github.com/agavra/tuicr
+appearance = "system"
+diff_view = "unified"
+wrap = true
+editor = "nvim"
+# mise manages the version
+no_update_check = true

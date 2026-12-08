@@ -1,1 +1,19 @@
 sourceDir = {{ .chezmoi.workingTree | quote }}
+
+{{- /* git identity: keep the stored one, else ask gh, else prompt */}}
+{{- $name := get . "name" }}
+{{- $email := get . "email" }}
+{{- if and (not (and $name $email)) (lookPath "gh") }}
+{{-   $json := output "sh" "-c" "gh api user 2>/dev/null || true" }}
+{{-   if hasPrefix "{\"login\"" $json }}
+{{-     $user := fromJson $json }}
+{{-     $name = $user.name | default $user.login }}
+{{-     $email = printf "%d+%s@users.noreply.github.com" (int64 $user.id) $user.login }}
+{{-   end }}
+{{- end }}
+{{- if not $name }}{{ $name = promptString "Git user name" }}{{ end }}
+{{- if not $email }}{{ $email = promptString "Git email" }}{{ end }}
+
+[data]
+name = {{ $name | quote }}
+email = {{ $email | quote }}

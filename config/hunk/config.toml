@@ -1,0 +1,10 @@
+# Diff viewer for reviews: https://hunk.dev/docs/reference/config/
+mode = "unified"
+wrap_lines = true
+theme = "github-dark-high-contrast"
+line_numbers = true
+hunk_headers = true
+menu_bar = true
+agent_notes = true
+copy_decorations = false
+cursor_line = "row"

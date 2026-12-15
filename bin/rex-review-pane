@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""A hunk pane in Rex for reviewing an agent's changes.
+
+  rex-review-pane open [-C dir] [-t title] [RANGE]
+  rex-review-pane collect [-C dir]
+
+open shows what the agent changed since the user's last message, or, with a
+RANGE, a..b for commits, or a.. for a to the working tree, untracked files
+included. It reloads the repository's hunk session if there is one, so that a
+pane stays open for good, and otherwise opens a pane to the right of this
+agent. The pane is labeled with the title.
+
+collect runs as a Claude Code UserPromptSubmit hook. It prints the review
+comments of the repository's hunk session and removes them from it, so that
+each comes once with the user's next message, and it marks the start of the
+turn that open compares with. hunk keeps no comment after its pane closes.
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+# a mise shim may not be on PATH
+HUNK = shutil.which("hunk") or subprocess.run(
+    ["mise", "which", "hunk"], stdout=subprocess.PIPE, text=True
+).stdout.strip()
+
+
+# how many lines of the code that a comment is on are printed
+QUOTED_LINES = 6
+
+
+def die(message):
+    sys.exit(f"rex-review-pane: {message}")
+
+
+def run(*command):
+    """The command's output, or None if it fails."""
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    if result.returncode:
+        return None
+    return result.stdout
+
+
+def git(root, *arguments):
+    """Git's output without the surrounding blanks, or exit if it fails."""
+    output = run("git", "-C", root, *arguments)
+    if output is None:
+        die(f"git {' '.join(arguments)} failed in {root}")
+    return output.strip()
+
+
+def resolve(root, revision):
+    """The commit hash, or None."""
+    output = run("git", "-C", root, "rev-parse", "--verify", "-q", f"{revision}^{{commit}}")
+    return output.strip() if output else None
+
+
+def session_of(root):
+    """The hunk session of the repository, or None."""
+    output = run(HUNK, "session", "list", "--json")
+    if not output:
+        return None
+    for session in json.loads(output)["sessions"]:
+        if session["repoRoot"] == root:
+            return session
+    return None
+
+
+def block_of(session):
+    """The Rex pane that runs the session, found by its process, or None."""
+    pid = str(session["pid"])
+    try:
+        environ = Path("/proc", pid, "environ").read_text()
+    except OSError:
+        # macOS has no /proc; ps prints the environment with eww
+        environ = run("ps", "eww", "-p", pid) or ""
+        match = re.search(r"REX_BLOCK=(\S+)", environ)
+        return match.group(1) if match else None
+    for entry in environ.split("\0"):
+        if entry.startswith("REX_BLOCK="):
+            return entry.removeprefix("REX_BLOCK=")
+    return None
+
+
+def view_file(root):
+    return Path(git(root, "rev-parse", "--absolute-git-dir"), "rex-review-pane-view")
+
+
+def quoted(root, path, side, lines):
+    """The lines of a comment, from what the pane compares: the old side from
+    its base, the new side from its head (the working tree if empty)."""
+    if not view_file(root).exists():
+        return []
+    view = json.loads(view_file(root).read_text())
+    revision = view[side]
+    if revision:
+        text = run("git", "-C", root, "show", f"{revision}:{path}")
+    else:
+        text = Path(root, path).read_text(errors="replace") if Path(root, path).is_file() else None
+    if text is None:
+        return []
+    shown = text.splitlines()[lines[0] - 1:lines[-1]]
+    if len(shown) > QUOTED_LINES:
+        shown = shown[:QUOTED_LINES] + ["..."]
+    return [f"> {line}" for line in shown]
+
+
+def collect(root):
+    """Prints the review comments of the repository's session and removes them."""
+    output = run(HUNK, "session", "comment", "list", "--repo", root, "--type", "user", "--json")
+    if not output:
+        return
+    for comment in json.loads(output)["comments"]:
+        where = comment["filePath"]
+        # a comment sits on a new line, or on an old one when the line was removed
+        side = "head" if comment.get("newRange") else "base"
+        lines = comment.get("newRange") or comment.get("oldRange")
+        if lines:
+            where += f":{lines[0]}" if lines[0] == lines[-1] else f":{lines[0]}-{lines[-1]}"
+        print(f"{where}: {comment['body']}")
+        if lines:
+            for line in quoted(root, comment["filePath"], side, lines):
+                print(line)
+        run(HUNK, "session", "comment", "rm", "--repo", root, comment["noteId"])
+
+
+def listed(items, shown):
+    more = len(items) - shown
+    return ", ".join(items[:shown]) + (f" (+{more})" if more > 0 else "")
+
+
+def worktree_tree(root):
+    """A tree of the working tree, untracked files included, from a throwaway
+    index, so that the repository's own index stays as it is."""
+    index = Path(git(root, "rev-parse", "--absolute-git-dir"), "rex-review-pane-index")
+    environment = dict(os.environ, GIT_INDEX_FILE=str(index))
+    try:
+        for command in (["add", "-A"], ["write-tree"]):
+            result = subprocess.run(["git", "-C", root, *command], env=environment,
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            if result.returncode:
+                die(f"git {command[0]} failed in {root}")
+    finally:
+        index.unlink(missing_ok=True)
+    return result.stdout.strip()
+
+
+def turn_file(root):
+    return Path(git(root, "rev-parse", "--absolute-git-dir"), "rex-review-pane-turn")
+
+
+def open_review(directory, revisions, title):
+    root = git(directory, "rev-parse", "--show-toplevel")
+    if revisions:
+        start, separator, end = revisions.partition("..")
+        if not separator:
+            die(f"not a range: {revisions}")
+        for revision in (start, end):
+            if revision and not resolve(root, revision):
+                die(f"unknown revision: {revision}")
+        # no end: the working tree
+        arguments = ["diff", start, end] if end else ["diff", start]
+        base, head = resolve(root, start), resolve(root, end) if end else ""
+        label = title or revisions
+    else:
+        before = turn_file(root).read_text().strip() if turn_file(root).exists() else None
+        if not before:
+            die("no turn start recorded; run collect first, or give a range")
+        after = worktree_tree(root)
+        if before == after:
+            print("Nothing changed this turn.")
+            return
+        arguments = ["diff", before, after]
+        base, head = before, after
+        names = [Path(name).name for name in git(root, "diff", "--name-only", before, after).splitlines()]
+        label = title or listed(names, 2)
+
+    session = session_of(root)
+    if session:
+        # a reload would drop the comments
+        collect(root)
+        view_file(root).write_text(json.dumps({"base": base, "head": head}) + "\n")
+        run(HUNK, "session", "reload", "--repo", root, "--", *arguments)
+        block = block_of(session)
+        if block:
+            run("rex", "block", "rename", block, label)
+    else:
+        view_file(root).write_text(json.dumps({"base": base, "head": head}) + "\n")
+        command = ["rex", "split", "-b", os.environ["REX_BLOCK"], "--split=right", "--ratio", "60",
+                   "--focus=false", "--label", label, "-c", root, "--", HUNK, *arguments]
+        if run(*command) is None:
+            die("rex split failed")
+    print(f"Review of {label}")
+
+
+def main():
+    if sys.argv[1:] in ([], ["-h"], ["--help"]):
+        print(__doc__.strip())
+        return
+    parser = argparse.ArgumentParser(usage=__doc__, add_help=False)
+    commands = parser.add_subparsers(dest="command", required=True)
+    opening = commands.add_parser("open", usage=__doc__, add_help=False)
+    opening.add_argument("-C", dest="directory", default=".")
+    opening.add_argument("-t", dest="title")
+    opening.add_argument("range", nargs="?")
+    collecting = commands.add_parser("collect", usage=__doc__, add_help=False)
+    collecting.add_argument("-C", dest="directory", default=".")
+    options = parser.parse_args()
+
+    if options.command == "collect":
+        # the hook runs in every Claude Code session, in a repository or not
+        root = run("git", "-C", options.directory, "rev-parse", "--show-toplevel")
+        if root and HUNK:
+            root = root.strip()
+            collect(root)
+            turn_file(root).write_text(f"{worktree_tree(root)}\n")
+        return
+    if "REX_BLOCK" not in os.environ:
+        die("not in a Rex pane")
+    if not HUNK:
+        die("hunk not found")
+    open_review(options.directory, options.range, options.title)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,11 @@
+{
+  "diagnostics": {
+    "disable": ["inject-field", "undefined-global"]
+  },
+  "runtime": {
+    "version": "LuaJIT"
+  },
+  "workspace": {
+    "checkThirdParty": false
+  }
+}

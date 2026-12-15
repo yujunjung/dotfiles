@@ -1,0 +1,6 @@
+# `config` belongs to the machine
+/*
+!/.gitignore
+!/shared.conf
+!/shader.conf
+!/shaders/

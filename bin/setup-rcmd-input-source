@@ -1,0 +1,96 @@
+#!/bin/bash
+# Make Right Command a dedicated input-source toggle key on macOS (persistent).
+#
+# How it works:
+#   1. hidutil remaps Right Command (HID 0xE7) to F19 (HID 0x6E) at the IOHID layer.
+#   2. A LaunchAgent re-applies that mapping on every login (hidutil mappings
+#      do not survive a reboot on their own).
+#   3. The "Select the previous input source" shortcut (symbolic hotkey 60)
+#      is bound to F19 (no modifiers).
+#
+# Usage:
+#   setup-rcmd-input-source            install
+#   setup-rcmd-input-source uninstall  revert everything
+#
+# Note: Right Command stops working as Command after this. Left Command is unaffected.
+# Note: this sets the global hidutil UserKeyMapping and replaces any mapping
+#       set the same way by other tools (Karabiner-Elements uses its own driver
+#       and will conflict differently; disable one of them).
+
+set -euo pipefail
+
+LABEL="local.rcmd-to-f19"
+PLIST="$HOME/Library/LaunchAgents/${LABEL}.plist"
+MAPPING='{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x7000000E7,"HIDKeyboardModifierMappingDst":0x70000006E}]}'
+
+# F19: virtual key code 80 (kVK_F19); 8388608 = function-key flag (0x800000), no modifiers.
+HOTKEY_ON='<dict><key>enabled</key><true/><key>value</key><dict><key>type</key><string>standard</string><key>parameters</key><array><integer>65535</integer><integer>80</integer><integer>8388608</integer></array></dict></dict>'
+# macOS default for hotkey 60: Control+Space (key code 49, modifier 262144).
+HOTKEY_DEFAULT='<dict><key>enabled</key><true/><key>value</key><dict><key>type</key><string>standard</string><key>parameters</key><array><integer>32</integer><integer>49</integer><integer>262144</integer></array></dict></dict>'
+
+ACTIVATE="/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings"
+
+reload_hotkeys() {
+    if [[ -x "$ACTIVATE" ]]; then
+        "$ACTIVATE" -u >/dev/null 2>&1 || true
+        echo "Shortcut settings reloaded."
+    else
+        echo "Could not reload shortcuts live; log out and back in to apply the shortcut."
+    fi
+}
+
+install() {
+    mkdir -p "$HOME/Library/LaunchAgents"
+
+    cat > "$PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>${LABEL}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/hidutil</string>
+        <string>property</string>
+        <string>--set</string>
+        <string>${MAPPING}</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+</dict>
+</plist>
+EOF
+
+    # Reload the agent. An immediate bootstrap after bootout can fail with
+    # "Input/output error"; that must not abort the script, since the mapping
+    # is applied directly below anyway.
+    launchctl bootout "gui/$(id -u)/${LABEL}" 2>/dev/null || true
+    sleep 1
+    launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null \
+        || echo "Warning: could not load the login agent now; it will load at next login."
+
+    # Apply immediately for the current session too.
+    /usr/bin/hidutil property --set "$MAPPING" >/dev/null
+
+    defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 60 "$HOTKEY_ON"
+    reload_hotkeys
+
+    echo "Done: Right Command -> F19 -> select previous input source."
+    echo "Verify in System Settings > Keyboard > Keyboard Shortcuts > Input Sources."
+}
+
+uninstall() {
+    launchctl bootout "gui/$(id -u)/${LABEL}" 2>/dev/null || true
+    rm -f "$PLIST"
+    /usr/bin/hidutil property --set '{"UserKeyMapping":[]}' >/dev/null
+    defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 60 "$HOTKEY_DEFAULT"
+    reload_hotkeys
+    echo "Reverted: Right Command restored, input-source shortcut back to Control+Space."
+}
+
+case "${1:-install}" in
+    install)   install ;;
+    uninstall) uninstall ;;
+    *) echo "Usage: $0 [install|uninstall]"; exit 1 ;;
+esac

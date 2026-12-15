@@ -1,0 +1,10 @@
+{
+  "enabledPlugins": {},
+  "skipDangerousModePermissionPrompt": true,
+  "theme": "auto",
+  "statusLine": {
+    "type": "command",
+    "command": "~/.claude/statusline.py",
+    "refreshInterval": 10
+  }
+}

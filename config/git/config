@@ -1,0 +1,74 @@
+# Shared git settings. The identity of a machine is in ~/.gitconfig.
+# Some settings come from Omarchy (MIT, David Heinemeier Hansson):
+# https://github.com/omacom/omarchy/blob/quattro/config/git/config
+[core]
+	editor   = nvim
+	autocrlf = input
+	pager    = delta
+
+[interactive]
+	diffFilter = delta --color-only
+
+[delta]
+	navigate      = true
+	line-numbers  = true
+
+[init]
+	defaultBranch = main
+
+[pull]
+	rebase = true
+
+[push]
+	autoSetupRemote = true
+
+[rebase]
+	autoStash = true
+
+[diff]
+	algorithm      = histogram
+	colorMoved     = zebra
+	mnemonicPrefix = true
+
+[merge]
+	conflictstyle = zdiff3
+
+[fetch]
+	prune = true
+
+[commit]
+	verbose = true
+
+[column]
+	ui = auto
+
+[branch]
+	sort = -committerdate
+
+[tag]
+	sort = -version:refname
+
+[rerere]
+	enabled    = true
+	autoupdate = true
+
+[alias]
+	co      = checkout
+	br      = branch
+	ci      = commit
+	lg      = log --oneline --graph --decorate --all
+	st      = status -sb
+	undo    = reset --soft HEAD~1
+	aliases = config --get-regexp alias
+
+[color]
+	ui = auto
+
+# an empty helper drops the ones configured before it
+[credential "https://github.com"]
+	helper =
+	helper = !gh auth git-credential
+
+[credential "https://gist.github.com"]
+	helper =
+	helper = !gh auth git-credential

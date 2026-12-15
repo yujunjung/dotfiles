@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Pulls the repo, runs pending migrations, links and sets up.
+set -euo pipefail
+
+# a function, so that bash has read it all before the pull can change this file
+main() {
+  local repo
+  repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  git -C "$repo" pull
+  "$repo/bin/dotfiles-migrate"
+  "$repo/bin/dotfiles-link"
+  "$repo/bin/dotfiles-setup"
+}
+
+main "$@"; exit

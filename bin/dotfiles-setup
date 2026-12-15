@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Sets up what is neither linked nor copied: the git identity, fisher plugins,
+# mise tools and the machine's Ghostty config. Safe to re-run.
+set -euo pipefail
+
+# ~/.gitconfig holds the identity, taken from the GitHub account. It has to
+# exist, or 'git config --global' would write into the repo.
+gitconfig="$HOME/.gitconfig"
+touch "$gitconfig"
+if ! git config --file "$gitconfig" user.email >/dev/null; then
+  if user=$(gh api user --jq '[.name // .login, "\(.id)+\(.login)@users.noreply.github.com"] | @tsv' 2>/dev/null); then
+    git config --file "$gitconfig" user.name "${user%%$'\t'*}"
+    git config --file "$gitconfig" user.email "${user#*$'\t'}"
+  else
+    echo "--- No git identity: run 'gh auth login' and then dotfiles-setup."
+  fi
+fi
+
+if command -v fish >/dev/null 2>&1; then
+  fish -c '
+    if not functions -q fisher
+      curl -sL https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source
+      fisher update
+    end
+  ' </dev/null # fisher reads plugin names from a non-terminal stdin
+fi
+
+if command -v mise >/dev/null 2>&1; then mise install; fi
+
+# Omarchy owns its themed Ghostty config and only gets the cursor shader
+config="$HOME/.config/ghostty/config"
+line='config-file = ?"shared.conf"'
+if [ -d /usr/share/omarchy ]; then line='config-file = ?"shader.conf"'; fi
+mkdir -p "$(dirname "$config")"
+touch "$config"
+grep -qxF "$line" "$config" || printf '%s\n' "$line" >>"$config"

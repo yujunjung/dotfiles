@@ -1,0 +1,35 @@
+#!/bin/sh
+# Makes fish the default login shell. Safe to re-run.
+set -eu
+
+user=$(id -un)
+case $(uname -s) in
+  Darwin)
+    brew_bin=$(command -v brew || echo /opt/homebrew/bin/brew)
+    fish_path="$("$brew_bin" --prefix)/bin/fish"
+    current=$(dscl . -read "/Users/$user" UserShell | awk '{print $2}')
+    ;;
+  *)
+    fish_path=$(command -v fish || echo /usr/bin/fish)
+    current=$(getent passwd "$user" | cut -d: -f7)
+    ;;
+esac
+
+if [ ! -x "$fish_path" ]; then
+  echo "fish not found at $fish_path; run install.sh first." >&2
+  exit 1
+fi
+
+# chsh only accepts shells listed in /etc/shells
+if ! grep -qxF "$fish_path" /etc/shells; then
+  echo "Adding $fish_path to /etc/shells"
+  echo "$fish_path" | sudo tee -a /etc/shells >/dev/null
+fi
+
+if [ "$current" = "$fish_path" ]; then
+  echo "Default shell is already $fish_path"
+  exit 0
+fi
+
+chsh -s "$fish_path"
+echo "Default shell changed to $fish_path; open a new terminal to use it."

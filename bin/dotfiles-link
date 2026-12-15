@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Links each folder in config/ into ~/.config and each item in claude/ into
+# ~/.claude. What is in the way is moved to ~/.dotfiles-backup/. Safe to re-run.
+set -euo pipefail
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+backup="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
+# files in ~/.config that belong to the machine and move into the linked folder
+keep=(fish/fish_variables ghostty/config)
+
+link() {
+  local src=$1 dest=$2 saved
+  if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$src" ]; then return; fi
+  mkdir -p "$(dirname "$dest")"
+  if [ -e "$dest" ] || [ -L "$dest" ]; then
+    saved="$backup/${dest#"$HOME"/}"
+    mkdir -p "$(dirname "$saved")"
+    mv "$dest" "$saved"
+    echo "--- Moved $dest to $saved"
+  fi
+  ln -s "$src" "$dest"
+}
+
+for file in "${keep[@]}"; do
+  old="$HOME/.config/$file"
+  if [ ! -L "${old%/*}" ] && [ ! -L "$old" ] && [ -f "$old" ]; then
+    cp -p "$old" "$repo/config/$file"
+  fi
+done
+
+for dir in "$repo"/config/*/; do
+  dir=${dir%/}
+  link "$dir" "$HOME/.config/${dir##*/}"
+done
+
+for item in "$repo"/claude/*; do
+  link "$item" "$HOME/.claude/${item##*/}"
+done
+
+link "$repo/agents/AGENTS.md" "$HOME/.claude/CLAUDE.md"
+link "$repo/agents/AGENTS.md" "$HOME/.pi/agent/AGENTS.md"
+link "$repo/agents/rules" "$HOME/.claude/rules"
+
+for item in "$repo"/pi/*; do
+  link "$item" "$HOME/.pi/agent/${item##*/}"
+done

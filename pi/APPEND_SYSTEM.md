@@ -1,0 +1,1 @@
+- For code, follow `~/.claude/rules/code.md`. For Python, including scripts without a `.py` extension, follow `~/.claude/rules/python.md`.

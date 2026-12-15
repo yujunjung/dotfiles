@@ -1,0 +1,10 @@
+# fish and its tools write here: ignore everything but what is ours
+/*
+!/.gitignore
+!/config.fish
+!/aliases.fish
+!/fish_plugins
+!/conf.d/
+!/functions/
+!/completions/
+fish_frozen_*.fish

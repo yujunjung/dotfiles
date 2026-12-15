@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Flushes the DNS resolver cache on macOS, Linux, and Windows.
+set -euo pipefail
+
+case "$(uname -s)" in
+  Darwin)
+    sudo dscacheutil -flushcache
+    sudo killall -HUP mDNSResponder
+    ;;
+  Linux)
+    flushed=0
+    if command -v resolvectl >/dev/null 2>&1; then
+      sudo resolvectl flush-caches
+      flushed=1
+    elif command -v systemd-resolve >/dev/null 2>&1; then
+      sudo systemd-resolve --flush-caches
+      flushed=1
+    fi
+    if command -v nscd >/dev/null 2>&1; then
+      sudo nscd --invalidate=hosts 2>/dev/null || sudo systemctl restart nscd
+      flushed=1
+    fi
+    if command -v dnsmasq >/dev/null 2>&1; then
+      sudo killall -HUP dnsmasq 2>/dev/null || sudo systemctl restart dnsmasq
+      flushed=1
+    fi
+    if [ "$flushed" -eq 0 ]; then
+      echo "No supported DNS cache service found" >&2
+      exit 1
+    fi
+    ;;
+  MINGW*|MSYS*|CYGWIN*)
+    ipconfig.exe /flushdns
+    ;;
+  *)
+    echo "Unsupported platform: $(uname -s)" >&2
+    exit 1
+    ;;
+esac

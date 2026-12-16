@@ -42,9 +42,24 @@ function fish_prompt
 
     # a blank line between a command and the next prompt
     prompt_after_command && echo
+
+    # a line from the inline agent (../conf.d/inline_agent.fish), which may
+    # be all there is to the prompt
+    if functions --query inline_agent_prompt_note
+        inline_agent_prompt_note $argv && return
+    end
+
     echo -s (string join " " -- $line) $normal
 
     # second line: virtualenv and prompt symbol
+
+    # In a conversation with the inline agent, the "#" that starts the
+    # command line takes the place of both. Something must stand on the line,
+    # or fish drops the line break before it.
+    if functions --query inline_agent_chatting && inline_agent_chatting
+        echo -n $normal
+        return
+    end
 
     if test -n "$VIRTUAL_ENV_PROMPT"
         echo -n -s $muted "$VIRTUAL_ENV_PROMPT "

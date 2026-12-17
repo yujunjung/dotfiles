@@ -13,7 +13,6 @@ coreutils
 fish
 fzf
 jq
-shellcheck
 shfmt
 procps-ng          # watch
 

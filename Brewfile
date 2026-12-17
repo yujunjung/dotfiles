@@ -10,7 +10,6 @@ brew "mise"           # node, python and per-project tool versions
 brew "fish"
 brew "fzf"
 brew "jq"
-brew "shellcheck"
 brew "shfmt"
 brew "watch"
 

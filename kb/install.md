@@ -1,6 +1,7 @@
 # Install
 
-`bootstrap.sh` clones the repo to `~/dotfiles` and runs `install.sh`.
+`install.sh` installs only missing packages, so running it again after a pull
+asks for a password only when there are some.
 
 - On plain Arch it runs `pacman -Syu`, which upgrades the whole system.
 - Whatever is replaced is moved to `~/.dotfiles-backup/`.

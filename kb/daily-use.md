@@ -2,7 +2,7 @@
 
 `config/` folders and `claude/` items are linked into `~/.config` and `~/.claude`
 by `dotfiles-link`, so edits take effect at once. After a change from another
-machine, run `dotfiles-update`: it pulls, runs migrations, links and sets up.
+machine, run `git pull && ./install.sh` in the repo.
 
 ## Migrations
 

@@ -5,12 +5,11 @@
 On a new macOS or Arch Linux machine:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yujunjung/dotfiles/main/bootstrap.sh | bash
+git clone https://github.com/yujunjung/dotfiles.git ~/dotfiles
+cd ~/dotfiles && ./install.sh
 ```
 
 Files that are in the way are moved to `~/.dotfiles-backup/`.
-
-From an existing clone at `~/dotfiles`, run `./install.sh` instead.
 
 To make fish the default shell (asks for your password):
 

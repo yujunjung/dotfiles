@@ -6,8 +6,9 @@
   dotfiles-apply .bashrc ...       apply these
   dotfiles-apply --all             apply all of them
 
-A template is a bash script. It gets the current file as $1 (/dev/null if there
-is none) and declares the next one with 'section'. See kb/templates.md.
+Run it where home/ holds the templates. A template is a bash script. It gets
+the current file as $1 (/dev/null if there is none) and declares the next one
+with 'section'. See kb/templates.md.
 """
 
 import difflib
@@ -20,7 +21,6 @@ import tempfile
 import time
 from pathlib import Path
 
-TEMPLATES = Path(__file__).resolve().parent.parent.joinpath("home")
 SUFFIX = ".tmpl.sh"
 HOME = Path.home()
 BACKUP = HOME.joinpath(".dotfiles-backup", time.strftime("%Y%m%d-%H%M%S"))
@@ -241,6 +241,9 @@ def write(dest, new):
 
 
 def main(args):
+    templates = Path("home").resolve()
+    if not templates.is_dir():
+        sys.exit("dotfiles-apply: run it where home/ holds the templates")
     dry = not args or args[0] == "-n"
     if args[:1] == ["-n"]:
         args = args[1:]
@@ -249,11 +252,11 @@ def main(args):
     elif any(a.startswith("-") for a in args):
         sys.exit(__doc__)
     show_diff = dry and bool(args)
-    paths = args or sorted(str(p.relative_to(TEMPLATES))[: -len(SUFFIX)] for p in TEMPLATES.rglob("*" + SUFFIX))
+    paths = args or sorted(str(p.relative_to(templates))[: -len(SUFFIX)] for p in templates.rglob("*" + SUFFIX))
 
     failed = False
     for path in paths:
-        template, dest = TEMPLATES.joinpath(f"{path}{SUFFIX}"), HOME.joinpath(path)
+        template, dest = templates.joinpath(f"{path}{SUFFIX}"), HOME.joinpath(path)
         try:
             if not template.is_file():
                 raise Failure("no template")

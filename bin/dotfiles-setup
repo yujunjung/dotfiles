@@ -12,7 +12,7 @@ if ! git config --file "$gitconfig" user.email >/dev/null; then
     git config --file "$gitconfig" user.name "${user%%$'\t'*}"
     git config --file "$gitconfig" user.email "${user#*$'\t'}"
   else
-    echo "--- No git identity: run 'gh auth login' and then dotfiles-setup."
+    echo "--- No git identity: run 'gh auth login' and then install.sh."
   fi
 fi
 
@@ -25,7 +25,12 @@ if command -v fish >/dev/null 2>&1; then
   ' </dev/null # fisher reads plugin names from a non-terminal stdin
 fi
 
-if command -v mise >/dev/null 2>&1; then mise install; fi
+# in the repo, so that its mise.toml hooks run too; trusted up front, as mise
+# only trusts it on its own for some commands and not in paranoid mode
+if command -v mise >/dev/null 2>&1; then
+  mise trust --quiet mise.toml
+  mise install
+fi
 
 # Omarchy owns its themed Ghostty config and only gets the cursor shader
 config="$HOME/.config/ghostty/config"

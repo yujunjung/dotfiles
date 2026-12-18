@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
-# Runs the pending scripts in migrations/ in order, once per machine, like
+# Runs the pending scripts in ./migrations in order, once per machine, like
 # omarchy-migrate. A migration that exits 75 stays pending, with those after it.
 set -euo pipefail
 
-repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export PATH="$repo/bin:$PATH" # for dotfiles-apply
 state="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/migrations"
 mkdir -p "$state"
 
-for file in "$repo"/migrations/*.sh; do
+for file in migrations/*.sh; do
   marker="$state/${file##*/}"
   if [ ! -f "$file" ] || [ -e "$marker" ]; then continue; fi
   status=0

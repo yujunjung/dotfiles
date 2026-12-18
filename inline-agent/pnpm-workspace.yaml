@@ -1,0 +1,3 @@
+# protobufjs's postinstall only checks its own version.
+allowBuilds:
+  protobufjs: false

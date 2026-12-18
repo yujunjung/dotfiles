@@ -1,2 +1,7 @@
 [tools]
 shellcheck = "latest"
+
+# runs on every mise install here, also when no tool changed, so that a pull
+# that changes the inline agent's lockfile installs it
+[hooks]
+postinstall = "pnpm install --dir '{{config_root}}/inline-agent' --frozen-lockfile --silent"

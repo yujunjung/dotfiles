@@ -2,120 +2,128 @@
 #
 # A comment is a request: "# list the largest files" and Enter. fish runs the
 # line, which does nothing, so that it stays in the scrollback with the answer
-# below it. When the agent answers in text, the next command line continues
-# the conversation; when it proposes a command, the command lands there for
-# review. A comment after a suggested command that has not run yet
-# ("find . -mtime -1 # only python") refines it. # on an empty command line
-# starts a comment.
+# below it. A proposed command lands on the next command line for review; a
+# text answer leaves "# " there for the next question. A comment after a
+# suggested command that has not run yet ("find . -mtime -1 # only python")
+# refines it.
 #
-# An empty comment, Backspace over the # or Ctrl-C leaves the conversation,
-# and the next comment takes it up again. It ends with a second Ctrl-C, with
-# a command other than the one it proposed, or with agent new, and the
-# prompt tells how to resume it.
+# A comment follows the conversation up while the line before it was a
+# comment or the agent's proposal, run or edited. Any other command ends it,
+# and the line above that command tells how to resume it.
 #
 # When the agent asks, type the answer, or pick an option with Up, Down or a
-# number, and press Enter. It runs a command only when you answer y (this
-# one) or a (all in this conversation); e puts the command on the command
-# line instead. Ctrl-C cancels; Ctrl-O opens the conversation in pi.
+# number, and press Enter. A command of its own that only looks runs at once;
+# one that may change something runs when you answer y (this one) or a (all
+# in this conversation), and one that is hard to undo asks each time; e puts
+# the command on the command line instead. Ctrl-C cancels; Ctrl-O opens the
+# conversation in pi.
 #
-# The engine, bin/inline-agent.ts, runs in the background, one per shell,
+# The engine, inline-agent.ts on PATH, runs in the background, one per shell,
 # and writes its state to a file as it works. pi keeps the conversations.
+#
+# A fisher plugin: fisher install the folder that holds this conf.d, run
+# pnpm install there and put its inline-agent.ts on PATH. It binds Enter,
+# Ctrl-C, Ctrl-O, Up and Down, and wraps fish_prompt.
+#
 # After fish-ai: https://github.com/Realiserad/fish-ai
 status is-interactive || exit
 
 set --local tmp $TMPDIR
 test -n "$tmp" || set tmp /tmp
-set --global _inline_agent_dir (string trim --right --chars / -- $tmp)/inline-agent.$fish_pid
+# Not the pid alone: exec fish keeps it, and the engine of the shell before
+# stays in its directory until it has been idle for a while.
+# Those of a shell before with this pid, as after exec fish, are left over;
+# their engines end once they find them gone.
+set --local stale (string trim --right --chars / -- $tmp)/inline-agent.$fish_pid.*
+rm -rf $stale
+set --global _inline_agent_dir (string trim --right --chars / -- $tmp)/inline-agent.$fish_pid.(random 1 4294967295)
 set --global _inline_agent_request_id 0
 set --global _inline_agent_sessions (string trim --right --chars / -- $XDG_STATE_HOME)/inline-agent/sessions
 test -n "$XDG_STATE_HOME" || set _inline_agent_sessions ~/.local/state/inline-agent/sessions
-# How long a second Ctrl-C ends the conversation: two to three seconds, as
-# date counts whole seconds.
-set --global _inline_agent_quit_seconds 3
-
-# The prompt keeps its last form in the scrollback, where the resume hint
-# shows once the conversation ends.
+# The resume hint shows in the form of the prompt that fish leaves in the
+# scrollback, above the command that ended the conversation. The prompt is
+# wrapped at each prompt where it is not, as config.fish or a theme may
+# define it after this file.
 set --global fish_transient_prompt 1
+# its description marks the wrapper
+set --global _inline_agent_wrapper "The prompt, with the inline agent's resume hint"
 
-# Whether the command line is a comment to the agent, for the prompt.
-function inline_agent_chatting
-    set --query _inline_agent_chat
+function _inline_agent_wrap_prompt --on-event fish_prompt
+    functions --query fish_prompt || return
+    set --local details (functions --details --verbose fish_prompt)
+    test "$details[5]" = $_inline_agent_wrapper && return
+    functions --erase _inline_agent_prompt
+    functions --copy fish_prompt _inline_agent_prompt
+    function fish_prompt --description $_inline_agent_wrapper
+        # first, so that the prompt still sees the last command's status
+        set --local prompt (_inline_agent_prompt $argv | string collect --no-trim-newlines)
+        if set --query _inline_agent_hint && contains -- --final-rendering $argv
+            # below the blank lines the prompt starts with
+            set prompt (string replace --regex '^(\n*)' "\$1"(set_color brblack)"$_inline_agent_hint"(set_color normal)\n -- $prompt | string collect --no-trim-newlines)
+            set --erase _inline_agent_hint
+        end
+        # A request reads as the comment alone, without the prompt's last
+        # line. Something must stand in for it, or fish drops the line break
+        # before it.
+        if set --query _inline_agent_pending && contains -- --final-rendering $argv
+            set prompt (string replace --regex '[^\n]*$' (set_color normal) -- $prompt | string collect --no-trim-newlines)
+        end
+        printf %s $prompt
+    end
 end
 
-# The line the prompt shows before its own: how to end the conversation
-# while a first Ctrl-C has paused it, and how to resume it once it ended.
-# Succeeds when that line is the whole prompt, as for a line that Ctrl-C
-# cleared.
-function inline_agent_prompt_note
-    set --local muted (set_color brblack)
-    set --local normal (set_color normal)
-    if not contains -- --final-rendering $argv
-        _inline_agent_quitting && echo -s $muted '  Ctrl-C again ends the conversation' $normal
-        return 1
-    end
-    set --query _inline_agent_note || return 1
-    set --local note $_inline_agent_note
-    set --erase _inline_agent_note
-    if test "$note[2]" = alone
-        echo -n -s $muted $note[1] $normal
-        return 0
-    end
-    echo -s $muted $note[1] $normal
-    return 1
-end
-
-# agent [-n] [REQUEST...]
-# agent resume [ID] | open | new | help
+# agent [-n | -c | -r ID] [REQUEST...]
+# agent [-c | -r ID] -o
+# agent --clear
 #
 # Asks the inline agent from a command, as a comment would, and follows up
-# the conversation, if there is one, or starts one with -n. Without a
-# request, the next command line continues the conversation.
+# the conversation, if there is one. Without a request, the next command line
+# continues the conversation.
 #
-# A single word is a subcommand; agent -- WORD asks it instead:
-#   resume [ID]  takes up a conversation that ended, the last one here
-#                without an ID; any shell can take up any conversation
-#   open         opens the conversation in pi
-#   new          ends the conversation
+#   -n, --new        ends the conversation, so that the request starts another
+#   -c, --continue   takes up the last conversation in this directory
+#   -r, --resume ID  takes up the conversation whose name holds ID; any shell
+#                    can take up any conversation
+#   -o, --open       opens the conversation in pi
+#   --clear          forgets the conversation without the resume hint, as
+#                    clear does along with the screen; -c still takes it up
+#   -h, --help
 function agent --description 'Ask the inline agent'
-    set --local asked_literally false
-    contains -- -- $argv && set asked_literally true
-    argparse --stop-nonopt n/new h/help -- $argv || return 2
+    argparse --stop-nonopt --exclusive n,c,r --exclusive n,o n/new c/continue r/resume= o/open clear h/help -- $argv || return 2
 
     if set --query _flag_help
         _inline_agent_usage
         return
     end
-    if test "$argv[1]" = resume && not $asked_literally && test (count $argv) -le 2
-        set --local file (_inline_agent_find_session $argv[2]) || return
+    if set --query _flag_clear
+        if set --query argv[1] || set --query _flag_new || set --query _flag_continue || set --query _flag_resume || set --query _flag_open
+            _inline_agent_usage >&2
+            return 2
+        end
+        _inline_agent_clear
+        return
+    end
+    if set --query _flag_open argv[1]
+        _inline_agent_usage >&2
+        return 2
+    end
+    if set --query _flag_continue || set --query _flag_resume
+        set --local file (_inline_agent_find_session $_flag_resume) || return
         _inline_agent_end
         set --global _inline_agent_session $file
         set --global _inline_agent_live
-        _inline_agent_chat on
-        commandline --replace '# '
-        return
     end
-    if test (count $argv) -eq 1 && not $asked_literally
-        switch $argv[1]
-            case open
-                if not set --query _inline_agent_session
-                    echo 'inline agent: no conversation yet' >&2
-                    return 1
-                end
-                pi --session $_inline_agent_session
-                return
-            case new
-                _inline_agent_chat off
-                _inline_agent_end
-                return
-            case help
-                _inline_agent_usage
-                return
+    if set --query _flag_open
+        if not set --query _inline_agent_session
+            echo 'inline agent: no conversation yet' >&2
+            return 1
         end
+        inline-agent.ts open $_inline_agent_session
+        return
     end
 
     set --query _flag_new && _inline_agent_end
     if not set --query argv[1]
-        _inline_agent_chat on
         commandline --replace '# '
         return
     end
@@ -130,8 +138,15 @@ function agent --description 'Ask the inline agent'
 end
 
 function _inline_agent_usage
-    echo 'usage: agent [-n] [REQUEST...]
-       agent resume [ID] | open | new | help'
+    echo 'usage: agent [-n | -c | -r ID] [REQUEST...]
+       agent [-c | -r ID] -o
+       agent --clear'
+end
+
+function _inline_agent_clear
+    set --erase _inline_agent_live _inline_agent_session _inline_agent_suggested _inline_agent_ran
+    # set --erase fails for what was not set
+    return 0
 end
 
 # The session file of a conversation: the one whose name holds ID, or the
@@ -161,12 +176,11 @@ end
 
 # Ends the conversation, if there is one, and prints how to resume it.
 function _inline_agent_end
-    set --erase _inline_agent_quit_until
     set --query _inline_agent_live || return 1
     set --erase _inline_agent_live
     set --local id (string match --regex --groups-only '([0-9a-f]{8})\.jsonl$' -- $_inline_agent_session)
     test -n "$id" || return 1
-    echo "  ↺ agent resume $id"
+    echo "  agent --resume $id"
 end
 
 # One request, shown below the command line as it goes:
@@ -180,14 +194,20 @@ end
 function _inline_agent_converse --argument-names source text
     set --local kind new
     set --local fields "source $source" "cwd $PWD" "text $text" $argv[3..]
-    set --erase _inline_agent_quit_until
     # The session goes with each follow-up, for an engine that restarted or
-    # never held it, as after agent resume.
+    # never held it, as after agent --resume.
     if set --query _inline_agent_live
         set kind chat
         set --append fields "session $_inline_agent_session"
     else
         set --erase _inline_agent_session
+    end
+    if set --query _inline_agent_ran[1]
+        for line in (string split \n -- $_inline_agent_ran[1])
+            set --append fields "after-command $line"
+        end
+        set --append fields "after-status $_inline_agent_ran[2]"
+        set --erase _inline_agent_ran
     end
     set --query argv[3] && set kind refine
     _inline_agent_send $kind $fields
@@ -277,12 +297,12 @@ function _inline_agent_converse --argument-names source text
                 if test $new_status = asking
                     echo -s $muted '  ↳ ' (_inline_agent_field question) ' ' $normal $answer
                 else
-                    echo -s $muted '  ↳ ' $normal (_inline_agent_field run) $muted ' · ' $answer $normal
+                    echo -s $muted '  ↳ ' $normal (_inline_agent_field run | string join ' ↵ ') $muted ' · ' $answer $normal
                 end
                 echo
                 set --global _inline_agent_spinner
             case done
-                set --global _inline_agent_proposal (_inline_agent_field command)
+                set --global _inline_agent_proposal (_inline_agent_field command | string collect)
                 $opened && echo -s $muted '  ' (_inline_agent_tokens_text) $normal
                 break
             case answer
@@ -316,14 +336,12 @@ end
 function _inline_agent_follow_up
     switch $_inline_agent_result
         case done
-            _inline_agent_chat off
             commandline --replace -- $_inline_agent_proposal
             set --global _inline_agent_suggested
         case answer
-            _inline_agent_chat on
+            # until Enter: it would offer the last request again
+            set --global fish_autosuggestion_enabled 0
             commandline --replace '# '
-        case '*'
-            _inline_agent_chat off
     end
 end
 
@@ -345,7 +363,8 @@ function _inline_agent_send --argument-names kind
         return
     end
     rm -f $_inline_agent_dir/ready
-    inline-agent.ts serve --dir $_inline_agent_dir --notify $fish_pid >/dev/null 2>&1 &
+    # Off the terminal: with it as stdin, a proposal ran as soon as it landed.
+    inline-agent.ts serve --dir $_inline_agent_dir --notify $fish_pid </dev/null >/dev/null 2>&1 &
     set --global _inline_agent_engine $last_pid
     disown $_inline_agent_engine
 end
@@ -377,27 +396,9 @@ function _inline_agent_field --argument-names key
     string match --regex --groups-only "^$key (.*)" -- $_inline_agent_lines
 end
 
-# Conversation mode. The autosuggestion would offer the last request again.
-function _inline_agent_chat --argument-names state
-    if test $state = on
-        set --query _inline_agent_chat && return
-        set --global _inline_agent_chat
-        set --global fish_autosuggestion_enabled 0
-    else
-        set --query _inline_agent_chat || return
-        set --erase _inline_agent_chat
-        set --erase --global fish_autosuggestion_enabled
-    end
-end
-
-# The engine signals each change, for frontends that wait for one, and the
-# Ctrl-C notice signals that its time is up. Without a handler, SIGUSR1
-# would end fish.
+# The engine signals each change, for frontends that wait for one. Without a
+# handler, SIGUSR1 would end fish.
 function _inline_agent_on_signal --on-signal USR1
-    set --query _inline_agent_quit_until || return
-    _inline_agent_quitting && return
-    set --erase _inline_agent_quit_until
-    commandline --function repaint
 end
 
 # The terminal's own progress indicator, where it has one (OSC 9;4).
@@ -449,7 +450,9 @@ function _inline_agent_question_panel
     set --local muted (set_color brblack)
     set --local normal (set_color normal)
     if test "$_inline_agent_status" = approve
-        echo -s '  ' (set_color yellow) '$ ' $normal (_inline_agent_field run | fish_indent --ansi)
+        set --local run (_inline_agent_field run | fish_indent --ansi)
+        echo -s '  ' (set_color yellow) '$ ' $normal $run[1]
+        set --query run[2] && printf '    %s\n' $run[2..]
         _inline_agent_indent $muted(_inline_agent_field reason)$normal
         echo -s $muted '  y runs · a runs all in this conversation · e edits · n or a reason declines' $normal
         return
@@ -491,50 +494,26 @@ function _inline_agent_answer_text
     echo $answer
 end
 
-# # on an empty command line starts a comment to the agent.
-function _inline_agent_hash
-    if test -n "$(commandline --current-buffer)"
-        commandline --insert '#'
-        return
-    end
-    _inline_agent_chat on
-    commandline --insert '# '
-    commandline --function repaint
-end
-
 function _inline_agent_enter --description 'Ask the inline agent, or execute'
     # read in a request uses these bindings too
     if set --query _inline_agent_reading
         commandline --function execute
         return
     end
+    set --erase --global fish_autosuggestion_enabled
     set --local buffer (commandline --current-buffer | string collect)
 
-    # The request runs once fish has put the line in the scrollback.
+    # The request runs once fish has put the line in the scrollback, and an
+    # empty one, as left after an answer, goes away.
     if string match --quiet --regex '^\s*#' -- $buffer
         set --local request (string trim -- "$buffer" | string replace --regex '^#\s*' '')
         if test -z "$request"
-            _inline_agent_chat off
             commandline --replace ''
-            commandline --function repaint
             return
-        end
-        if not set --query _inline_agent_chat
-            _inline_agent_chat on
-            commandline --function repaint
         end
         set --global _inline_agent_pending $request
         commandline --function execute
         return
-    end
-
-    # Any other line leaves the conversation, and an empty one does only that.
-    if set --query _inline_agent_chat
-        _inline_agent_chat off
-        if test -z "$(string trim -- $buffer)"
-            commandline --function repaint
-            return
-        end
     end
 
     # Only a suggestion that has not run yet: elsewhere a trailing comment is
@@ -552,63 +531,10 @@ function _inline_agent_enter --description 'Ask the inline agent, or execute'
     if not set --query _inline_agent_suggested
         and string match --quiet --regex '\S' -- $buffer
         and not string match --quiet --regex '^\s*agent(\s|$)' -- $buffer
-        set --local note (_inline_agent_end)
-        and set --global _inline_agent_note $note
+        set --local hint (_inline_agent_end)
+        and set --global _inline_agent_hint $hint
     end
     commandline --function execute
-end
-
-# Ctrl-C clears a comment to the agent, then leaves the conversation, then
-# ends it.
-function _inline_agent_cancel --description 'Leave or end the conversation, else cancel the command line'
-    if set --query _inline_agent_reading
-        commandline --function cancel-commandline
-        return
-    end
-    set --local buffer (commandline --current-buffer | string collect)
-    if set --query _inline_agent_chat
-        if string match --quiet --regex '^\s*#\s*\S' -- $buffer
-            commandline --replace '# '
-            return
-        end
-        _inline_agent_chat off
-        commandline --replace ''
-        if set --query _inline_agent_live
-            set --global _inline_agent_quit_until (math (date +%s) + $_inline_agent_quit_seconds)
-            # for the notice to go once its time is up
-            sh -c "sleep $_inline_agent_quit_seconds; kill -USR1 $fish_pid" &
-            disown $last_pid
-        end
-        commandline --function repaint
-        return
-    end
-    if test -z "$buffer" && _inline_agent_quitting
-        set --local note (_inline_agent_end)
-        and set --global _inline_agent_note $note alone
-        # Running the empty line, unlike cancelling it, leaves the prompt's
-        # last form in the scrollback.
-        commandline --function execute
-        return
-    end
-    commandline --function cancel-commandline
-end
-
-# Whether a first Ctrl-C has just left the conversation.
-function _inline_agent_quitting
-    set --query _inline_agent_quit_until || return 1
-    test (date +%s) -lt $_inline_agent_quit_until
-end
-
-# Backspace over the # that starts the conversation leaves it.
-function _inline_agent_backspace
-    if set --query _inline_agent_chat
-        and string match --quiet --regex '^#\s*$' -- "$(commandline --current-buffer)"
-        _inline_agent_chat off
-        commandline --replace ''
-        commandline --function repaint
-        return
-    end
-    commandline --function backward-delete-char
 end
 
 # Up and Down pick an option while the agent asks; fails otherwise, for the
@@ -625,15 +551,22 @@ end
 
 function _inline_agent_open --description "Open the inline agent's conversation in pi"
     set --query _inline_agent_session || return
-    commandline --replace -- 'agent open'
+    commandline --replace -- 'agent --open'
     commandline --function execute
 end
 
+# clear, as run after abbreviations expand, forgets the conversation too
 function _inline_agent_preexec --on-event fish_preexec
     set --erase _inline_agent_suggested
+    string match --quiet --regex '^\s*clear(\s|$)' -- $argv[1] && _inline_agent_clear
 end
 
 function _inline_agent_postexec --on-event fish_postexec
+    set --local exited (string join '|' -- $pipestatus)
+    # for the next request, which may be about it
+    if not string match --quiet --regex '^\s*(#|agent(\s|$)|$)' -- $argv[1]
+        set --global _inline_agent_ran $argv[1] $exited
+    end
     set --query _inline_agent_pending || return
     set --local pending $_inline_agent_pending
     set --erase _inline_agent_pending
@@ -663,4 +596,14 @@ function _inline_agent_exit --on-event fish_exit
     _inline_agent_end | string replace --regex '^' (set_color brblack) | string replace --regex '$' (set_color normal)
     set --query _inline_agent_engine && kill $_inline_agent_engine 2>/dev/null
     rm -rf $_inline_agent_dir
+end
+
+# Bindings made here survive a change of fish_key_bindings. Ctrl-C cancels
+# a question too, where vi key bindings would only clear its answer.
+for mode in default insert
+    bind -M $mode enter _inline_agent_enter
+    bind -M $mode ctrl-c cancel-commandline
+    bind -M $mode ctrl-o _inline_agent_open
+    bind -M $mode up '_inline_agent_pick -1 || up-or-search'
+    bind -M $mode down '_inline_agent_pick 1 || down-or-search'
 end

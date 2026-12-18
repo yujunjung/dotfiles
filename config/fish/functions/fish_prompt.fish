@@ -1,4 +1,6 @@
 # Layout and style, after Pure. The data comes from ../conf.d/prompt.fish.
+# With fish_transient_prompt, what stays in the scrollback is the symbol
+# alone.
 function fish_prompt
     set --local last_status $pipestatus # before anything else changes it
 
@@ -6,7 +8,7 @@ function fish_prompt
     set --local muted (set_color brblack)
     set --local error (set_color red)
 
-    # first line: directory, host, git, duration, exit code
+    # first line: directory, host, git
 
     # the full path, abbreviated when it would take over half the line
     set --local dir (fish_prompt_pwd_dir_length=0 prompt_pwd)
@@ -32,39 +34,19 @@ function fish_prompt
         set --query upstream[1] && set --append line (set_color cyan)"$upstream"
     end
 
-    if test "$CMD_DURATION" -ge 5000
-        set --append line (set_color yellow)(prompt_duration $CMD_DURATION)
-    end
-
-    if test $last_status[-1] -ne 0
-        set --append line $error"exited "(string join "|" $last_status)
-    end
-
     # a blank line between a command and the next prompt
     prompt_after_command && echo
 
-    # a line from the inline agent (../conf.d/inline_agent.fish), which may
-    # be all there is to the prompt
-    if functions --query inline_agent_prompt_note
-        inline_agent_prompt_note $argv && return
-    end
+    if not contains -- --final-rendering $argv
+        echo -s (string join " " -- $line) $normal
 
-    echo -s (string join " " -- $line) $normal
+        # second line: virtualenv and prompt symbol
 
-    # second line: virtualenv and prompt symbol
-
-    # In a conversation with the inline agent, the "#" that starts the
-    # command line takes the place of both. Something must stand on the line,
-    # or fish drops the line break before it.
-    if functions --query inline_agent_chatting && inline_agent_chatting
-        echo -n $normal
-        return
-    end
-
-    if test -n "$VIRTUAL_ENV_PROMPT"
-        echo -n -s $muted "$VIRTUAL_ENV_PROMPT "
-    else if test -n "$VIRTUAL_ENV"
-        echo -n -s $muted (path basename $VIRTUAL_ENV) " "
+        if test -n "$VIRTUAL_ENV_PROMPT"
+            echo -n -s $muted "$VIRTUAL_ENV_PROMPT "
+        else if test -n "$VIRTUAL_ENV"
+            echo -n -s $muted (path basename $VIRTUAL_ENV) " "
+        end
     end
 
     # ">" turns into "<" outside vi insert mode, and red after a failure
@@ -76,4 +58,21 @@ function fish_prompt
     test $last_status[-1] -ne 0 && set color $error
 
     echo -n -s $color $symbol $normal " "
+end
+
+# How the last command went, under its output, as the prompt that follows
+# keeps only its symbol in the scrollback: how long it took, from 5 seconds,
+# and its exit code, unless 0.
+function _prompt_report --on-event fish_postexec
+    set --local last_status $pipestatus # before anything else changes it
+    # a comment runs nothing and leaves the status of the command before it
+    string match --quiet --regex '^\s*#' -- $argv[1] && return
+    set --local report
+    if test "$CMD_DURATION" -ge 5000
+        set --append report (set_color yellow)(prompt_duration $CMD_DURATION)
+    end
+    if test $last_status[-1] -ne 0
+        set --append report (set_color red)"exited "(string join "|" $last_status)
+    end
+    set --query report[1] && echo -s (string join " " -- $report) (set_color normal)
 end
